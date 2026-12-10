@@ -78,6 +78,8 @@
   h1 em { font-style: italic; font-weight: 400; color: var(--accent); }
   .mast-right { text-align: right; color: var(--ink-2); font-size: 13px; line-height: 1.5; }
   .mast-right strong { color: var(--ink); font-weight: 600; }
+  .mast-right .warn-ink { color: var(--warn); cursor: help; }
+  .mast-right span[title] { cursor: help; text-decoration: underline dotted var(--hairline); }
   @media (max-width: 640px) { .mast-right { text-align: left; } }
 
   /* Controls */
@@ -303,7 +305,7 @@
   <button type="button" class="ghost more-btn" id="show-more" hidden>Show more</button>
 
   <footer>
-    <span>Source: Redfin listings export, one snapshot a day at 6am Pacific.</span>
+    <span>Source: Redfin listings export, one snapshot per day. GitHub runs the job on a best-effort schedule, so the capture time drifts and a day is occasionally skipped.</span>
     <span>Power: territory from the CA Energy Commission map. "MID territory" means Merced Irrigation District can serve the address; the meter may still be PG&amp;E, so confirm with the seller.</span>
     <a href="../data/listings.csv" id="csv-link">Raw history (CSV)</a>
     <a href="https://github.com/matosg-code/HouseTracker">Repo</a>
@@ -327,6 +329,18 @@
   };
   const daysBetween = (a, b) => Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 864e5);
 
+  // Shows collection health in the masthead. A silent gap in a daily collector is
+  // invisible otherwise, and a missed day's asking prices can never be recovered.
+  function coverageNote(s) {
+    const pct = s.coverage_30d;
+    if (pct == null) return "updates daily";
+    const miss = (s.missing_days || []).length;
+    if (!miss) return `<strong>${pct}%</strong> capture over the last ${s.coverage_window} days`;
+    const list = (s.missing_days || []).map(fmtDate).join(", ");
+    return `<strong class="warn-ink">${pct}%</strong> capture over the last ${s.coverage_window} days `
+         + `<span title="No snapshot on: ${list}">(${miss} day${miss === 1 ? "" : "s"} missed)</span>`;
+  }
+
   let summary;
   try {
     summary = await (await fetch("data/summary.json", { cache: "no-store" })).json();
@@ -346,7 +360,7 @@
   const PAGE = 60;
 
   $("#meta").innerHTML = latest
-    ? `Snapshot <strong>${fmtDate(latest)}</strong> · <strong>${summary.active_count}</strong> active homes · <strong>${summary.enriched_count || 0}</strong> with full details<br>${summary.snapshot_count} day${summary.snapshot_count === 1 ? "" : "s"} of history since ${fmtDate(summary.first_snapshot)} · updates daily 6am`
+    ? `Snapshot <strong>${fmtDate(latest)}</strong> · <strong>${summary.active_count}</strong> active homes · <strong>${summary.enriched_count || 0}</strong> with full details<br>${summary.snapshot_count} day${summary.snapshot_count === 1 ? "" : "s"} of history since ${fmtDate(summary.first_snapshot)} · ${coverageNote(summary)}`
     : "No snapshots yet.";
 
   // Populate selects

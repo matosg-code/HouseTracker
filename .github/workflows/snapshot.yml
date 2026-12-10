@@ -2,8 +2,15 @@ name: Daily snapshot
 
 on:
   schedule:
-    # 14:00 UTC = 6am PST / 7am PDT
-    - cron: "0 14 * * *"
+    # GitHub runs scheduled jobs late under load, often by 6-13 hours, and drops
+    # some outright. Two consequences we design around:
+    #   1. On-the-hour crons sit in the most congested queue, so use odd minutes.
+    #   2. A run delayed past midnight UTC stamps the NEXT day and the real day is
+    #      lost forever, so start early in the UTC day and leave headroom.
+    # The second entry is a free catch-up: collect.run() skips a date that already
+    # has rows without making a single Redfin request.
+    - cron: "17 13 * * *"
+    - cron: "43 17 * * *"
   workflow_dispatch:
     inputs:
       force:

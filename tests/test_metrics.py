@@ -133,6 +133,24 @@ def test_details_attached_by_listing_id():
     assert s["enriched_count"] == 1
 
 
+def test_coverage_counts_missing_days():
+    c = metrics.coverage(["2026-12-01", "2026-12-02", "2026-12-04", "2026-12-05"], window=30)
+    assert c["missing_days"] == ["2026-12-03"]
+    assert c["coverage_window"] == 5
+    assert c["coverage_30d"] == 80
+
+
+def test_coverage_window_clipped_to_history():
+    c = metrics.coverage(["2026-12-08", "2026-12-09"], window=30)
+    assert c["coverage_30d"] == 100 and c["missing_days"] == []
+
+
+def test_coverage_ignores_days_before_the_window():
+    dates = ["2026-01-01"] + [f"2026-12-{d:02d}" for d in range(1, 10)]
+    c = metrics.coverage(dates, window=5)
+    assert c["coverage_window"] == 5 and c["coverage_30d"] == 100
+
+
 def test_empty_input():
     summary = metrics.build_summary([])
     assert summary["listings"] == []

@@ -9,7 +9,7 @@ import argparse
 import json
 import logging
 from collections import defaultdict
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from tracker import enrich, utility
@@ -154,12 +154,33 @@ def build_history(rows: list[dict], dates: list[str], listings: list[dict]) -> l
     return history
 
 
+def coverage(dates: list[str], window: int = 30) -> dict:
+    """How many of the last `window` calendar days actually got a snapshot.
+
+    A missed day is unrecoverable: asking prices cannot be backfilled. Surfacing
+    the gap on the dashboard is the only way a silent collection failure gets noticed.
+    """
+    latest = date.fromisoformat(dates[-1])
+    first = date.fromisoformat(dates[0])
+    start = max(latest - timedelta(days=window - 1), first)
+    expected = (latest - start).days + 1
+    have = {date.fromisoformat(d) for d in dates}
+    missing = [str(start + timedelta(days=i)) for i in range(expected)
+               if (start + timedelta(days=i)) not in have]
+    return {
+        "coverage_30d": round((expected - len(missing)) / expected * 100) if expected else None,
+        "coverage_window": expected,
+        "missing_days": missing,
+    }
+
+
 def build_summary(rows: list[dict], details: dict[str, dict] | None = None) -> dict:
     generated_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     if not rows:
         return {
             "generated_at": generated_at, "latest_snapshot": None, "first_snapshot": None,
             "snapshot_count": 0, "listing_count": 0, "active_count": 0, "enriched_count": 0,
+            "coverage_30d": None, "missing_days": [],
             "listings": [], "history": [],
         }
     details = details or {}
@@ -175,6 +196,7 @@ def build_summary(rows: list[dict], details: dict[str, dict] | None = None) -> d
         "latest_snapshot": dates[-1],
         "first_snapshot": dates[0],
         "snapshot_count": len(dates),
+        **coverage(dates),
         "listing_count": len(listings),
         "active_count": sum(1 for l in listings if l["active"]),
         "enriched_count": sum(1 for l in listings if l["details"]),
